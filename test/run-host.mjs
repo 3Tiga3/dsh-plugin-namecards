@@ -1,6 +1,6 @@
 // 宿主半边自测：直接用 node 运行（沙箱下 node --test 的 spawn 会被 EPERM 拦截）
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -358,6 +358,31 @@ async function main() {
     assert.equal(imported.status, 200)
     assert.ok(existsSync(join(home, 'dsh-plugin-namecards', 'icons', name)), '导入应把图标文件写回来')
     assert.equal(imported.data.cards['demo-bundle'].note, '名片工坊')
+  })
+
+  await test('插件升级：新版本带作者图标则改用作者图标，不带则保持原样', async (home) => {
+    writeCards(home, {
+      version: 2, enabled: true,
+      cards: {
+        'with-icon': { icon: 'builtin:lab', note: '旧备注' },
+        'no-icon': { icon: 'builtin:tool', note: '保留' }
+      },
+      layout: { folders: [], assignments: {}, favorites: [], order: {} },
+      versions: { 'with-icon': '1.0.0', 'no-icon': '2.0.0' }
+    })
+    const list = [
+      { name: 'with-icon', version: '2.0.0', enabled: true, meta: { icon: 'data:image/svg+xml;base64,AAAA' } },
+      { name: 'no-icon', version: '3.0.0', enabled: true, meta: {} }
+    ]
+    const h = makeHarness(list)
+    const { status, data } = await h.call('GET', '/dsh-plugin-namecards/state')
+    assert.equal(status, 200)
+    assert.equal(data.cards['with-icon'].icon, undefined, '升级后应改由作者图标接管')
+    assert.equal(data.cards['with-icon'].note, '旧备注', '备注应保留')
+    assert.equal(data.cards['no-icon'].icon, 'builtin:tool', '新版本无作者图标则保持原样')
+    const store = JSON.parse(readFileSync(join(home, 'dsh-plugin-namecards', 'cards.json'), 'utf8'))
+    assert.equal(store.versions['with-icon'], '2.0.0')
+    assert.equal(store.versions['no-icon'], '3.0.0')
   })
 
   await test('导出声明', async () => {
