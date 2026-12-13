@@ -235,7 +235,7 @@ async function main() {
       { name: '@deepseek-ai/dsh-timeline', enabled: false, meta: { title: { zh: '时间线' } } },
       { name: '@deepseek-ai/dsh-cua-bundle', enabled: false, meta: { title: { zh: '自动电脑操作' } } },
       { name: '@deepseek-ai/dsh-office-frame-forwarding-bundle', enabled: false, meta: { title: { zh: 'Office 只读预览' } } },
-      { name: '@deepseek-ai/dsh-client-ui-exec-host', enabled: false, meta: { title: { zh: '主机' } } },
+      { name: '@deepseek-ai/dsh-session-auto-resume', enabled: false, meta: { title: { zh: '会话续跑' } } },
       { name: '@deepseek-ai/dsh-base', enabled: true, meta: { title: { zh: '基础' } } },
       { name: '@deepseek-ai/dsh-experimental-future-thing', enabled: false, meta: { title: { zh: '未来的实验包' } } }
     ])
@@ -245,15 +245,68 @@ async function main() {
       '@deepseek-ai/dsh-timeline',
       '@deepseek-ai/dsh-cua-bundle',
       '@deepseek-ai/dsh-office-frame-forwarding-bundle',
-      '@deepseek-ai/dsh-client-ui-exec-host',
+      '@deepseek-ai/dsh-session-auto-resume',
       '@deepseek-ai/dsh-experimental-future-thing'
     ]) {
       assert.equal(state.layout.assignments[key], 'f_experimental', key + ' 应归入实验性插件文件夹')
     }
     assert.equal(state.cards['@deepseek-ai/dsh-timeline'].note, '时间线', '应写官方中文名备注')
     assert.equal(state.cards['@deepseek-ai/dsh-cua-bundle'].note, '自动电脑操作')
+    assert.equal(state.cards['@deepseek-ai/dsh-session-auto-resume'].note, '会话续跑')
     assert.equal(state.layout.assignments['@deepseek-ai/dsh-base'], undefined, '官方非实验性插件不应归档')
-    assert.equal(state.cards['@deepseek-ai/dsh-base'].note, undefined, '官方非实验性插件不写备注')
+    assert.equal(state.cards['@deepseek-ai/dsh-base'], undefined, '官方隐藏包不写名片')
+  })
+
+  await test('隐藏内部包：官方页不显示的组合包，名片也不显示', async (home) => {
+    const list = baseList().concat([
+      { name: '@deepseek-ai/dsh-base', enabled: false, meta: { title: { zh: '基础' } } },
+      { name: '@deepseek-ai/dsh-client-ui-exec-host', enabled: true, meta: { title: { zh: '主机' } } },
+      { name: '@deepseek-ai/dsh-experimental-tool-worktree', enabled: false, meta: { title: { zh: 'Git 工作树' } } },
+      { name: '@deepseek-ai/dsh-timeline', enabled: false, meta: { title: { zh: '时间线' } } }
+    ])
+    const h = makeHarness(list)
+    const state = (await h.call('GET', '/dsh-plugin-namecards/state')).data
+    const names = state.bundles.map((item) => item.name)
+    assert.ok(!names.includes('@deepseek-ai/dsh-base'), '组合层包不显示')
+    assert.ok(!names.includes('@deepseek-ai/dsh-client-ui-exec-host'), '宿主实现包不显示')
+    assert.ok(!names.includes('@deepseek-ai/dsh-experimental-tool-worktree'), '已并入上层包的组件不显示')
+    assert.ok(names.includes('@deepseek-ai/dsh-timeline'), '正常实验性包仍然显示')
+    assert.equal(state.layout.assignments['@deepseek-ai/dsh-client-ui-exec-host'], undefined, '隐藏包不进实验性文件夹')
+    assert.equal(state.cards['@deepseek-ai/dsh-client-ui-exec-host'], undefined, '隐藏包不写名片')
+  })
+
+  await test('清理：只删除已不在插件列表里的名片残留', async (home) => {
+    writeCards(home, {
+      version: 2, enabled: true,
+      cards: {
+        'dsh-pet': { note: '宠物' },
+        'ghost-plugin': { note: '已卸载' },
+        'ghost-plugin#row-b': { note: '已卸载的子行' },
+        'demo-bundle#row-a': { note: '在列表里的子行' }
+      },
+      layout: {
+        version: 1,
+        folders: [{ id: 'f_test', name: '测试', sort: 'manual', collapsed: false }],
+        assignments: { 'ghost-plugin': 'f_test', 'dsh-pet': 'f_test' },
+        favorites: { keys: ['ghost-plugin', 'dsh-pet'], sort: 'manual', collapsed: false },
+        manual: {}, view: 'list', seeded: true
+      },
+      versions: { 'ghost-plugin': '1.0.0', 'dsh-pet': '0.4.13' }
+    })
+    const h = makeHarness(baseList().concat([{ name: 'dsh-pet', enabled: true }]))
+    const refused = await h.call('POST', '/dsh-plugin-namecards/cleanup', {})
+    assert.equal(refused.status, 400, '没有 confirm 不允许清理')
+    const res = await h.call('POST', '/dsh-plugin-namecards/cleanup', { confirm: true })
+    assert.equal(res.status, 200)
+    assert.equal(res.data.removed.cards, 2, 'ghost-plugin 连同它的子行一起清掉')
+    assert.deepEqual(res.data.keys, ['ghost-plugin'])
+    const state = (await h.call('GET', '/dsh-plugin-namecards/state')).data
+    assert.equal(state.cards['ghost-plugin'], undefined)
+    assert.equal(state.cards['ghost-plugin#row-b'], undefined)
+    assert.equal(state.cards['dsh-pet'].note, '宠物', '列表里的名片保留')
+    assert.equal(state.layout.assignments['ghost-plugin'], undefined)
+    assert.deepEqual(state.layout.favorites.keys, ['dsh-pet'])
+    assert.equal(state.layout.assignments['dsh-pet'], 'f_test')
   })
 
   await test('已有布局：只归拢未归类的实验性插件，不移动已分类的', async (home) => {
