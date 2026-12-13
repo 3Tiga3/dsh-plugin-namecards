@@ -230,6 +230,32 @@ async function main() {
     assert.equal(state.layout.folders.length, 1)
   })
 
+  await test('官方实验性名单：包名不带 experimental 前缀也自动归档并备注官方名', async (home) => {
+    const list = baseList().concat([
+      { name: '@deepseek-ai/dsh-timeline', enabled: false, meta: { title: { zh: '时间线' } } },
+      { name: '@deepseek-ai/dsh-cua-bundle', enabled: false, meta: { title: { zh: '自动电脑操作' } } },
+      { name: '@deepseek-ai/dsh-office-frame-forwarding-bundle', enabled: false, meta: { title: { zh: 'Office 只读预览' } } },
+      { name: '@deepseek-ai/dsh-client-ui-exec-host', enabled: false, meta: { title: { zh: '主机' } } },
+      { name: '@deepseek-ai/dsh-base', enabled: true, meta: { title: { zh: '基础' } } },
+      { name: '@deepseek-ai/dsh-experimental-future-thing', enabled: false, meta: { title: { zh: '未来的实验包' } } }
+    ])
+    const h = makeHarness(list)
+    const state = (await h.call('GET', '/dsh-plugin-namecards/state')).data
+    for (const key of [
+      '@deepseek-ai/dsh-timeline',
+      '@deepseek-ai/dsh-cua-bundle',
+      '@deepseek-ai/dsh-office-frame-forwarding-bundle',
+      '@deepseek-ai/dsh-client-ui-exec-host',
+      '@deepseek-ai/dsh-experimental-future-thing'
+    ]) {
+      assert.equal(state.layout.assignments[key], 'f_experimental', key + ' 应归入实验性插件文件夹')
+    }
+    assert.equal(state.cards['@deepseek-ai/dsh-timeline'].note, '时间线', '应写官方中文名备注')
+    assert.equal(state.cards['@deepseek-ai/dsh-cua-bundle'].note, '自动电脑操作')
+    assert.equal(state.layout.assignments['@deepseek-ai/dsh-base'], undefined, '官方非实验性插件不应归档')
+    assert.equal(state.cards['@deepseek-ai/dsh-base'].note, undefined, '官方非实验性插件不写备注')
+  })
+
   await test('已有布局：只归拢未归类的实验性插件，不移动已分类的', async (home) => {
     const list = baseList().concat([
       { name: '@deepseek-ai/dsh-experimental-auto-review', enabled: true },
