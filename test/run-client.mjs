@@ -74,4 +74,41 @@ assert.equal(styleNodes[0].attrs['data-dsh-plugin-namecards'], '1')
 assert.ok(styleNodes[0].textContent.includes('.dpc-root'), '样式内容应内联在 client.js 中')
 assert.ok(styleNodes[0].textContent.length > 5000)
 
+// 这些区域的文字来自宿主主题，背景不能固定成深色。样式表中同一选择器可能多次出现。
+const css = styleNodes[0].textContent.replace(/\/\*[\s\S]*?\*\//g, '')
+const rules = Array.from(css.matchAll(/([^{}]+)\{([^{}]+)\}/g))
+function checkTheme(selector, property, token) {
+  let value
+  for (const [, selectors, declarations] of rules) {
+    if (!selectors.split(',').some(s => s.trim() === selector)) continue
+    for (const declaration of declarations.split(';')) {
+      const [name, current] = declaration.split(':')
+      if (name.trim() === property) value = current
+    }
+  }
+  assert.ok(value?.includes(token), selector + ' 的 ' + property + ' 未使用 ' + token + '：' + value)
+}
+for (const selector of [
+  '.dpc-mcontainer', '.dpc-mchead', '.dpc-preview', '.dpc-drawer', '.dpc-seg',
+  '.dpc-modal', '.dpc-modal-head', '.dpc-modal--folder', '.dpc-menuitem'
+]) checkTheme(selector, 'background', '--dsw-alias-bg-l1')
+for (const selector of [
+  '.dpc-segbtn.is-on', '.dpc-btn.is-on', '.dpc-mrow--sub:hover', '.dpc-icon-cell:hover',
+  '.dpc-menuitem:hover', '.dpc-caret:hover', '.dpc-btn:hover', '.dpc-more:hover', '.dpc-mrow:hover'
+]) {
+  checkTheme(selector, 'background', '--dsw-alias-interactive-bg-hover')
+  checkTheme(selector, 'background', '--dsw-alias-bg-l1')
+}
+for (const selector of ['.dpc-btn--primary:hover', '.dpc-btn--danger', '.dpc-menuitem.is-danger']) {
+  checkTheme(selector, 'color', '--dsw-alias-label-primary')
+}
+
+// 宿主只提供文字颜色时，中文说明框、备注框和下拉框不能再回退到深色底配继承文字。
+for (const selector of ['.dpc-textarea', '.dpc-input', '.dpc-select']) {
+  const matches = rules.filter(([, selectors]) => selectors.split(',').some(s => s.trim() === selector))
+  assert.ok(matches.some(([, , body]) => /background:\s*Field;/.test(body) && /color:\s*FieldText;/.test(body)), selector)
+  checkTheme(selector, 'color', '--dsw-alias-label-primary')
+  checkTheme(selector, 'background', '--dsw-alias-bg-base')
+}
+
 console.log('client smoke ok: ' + registrations.map((item) => item.slot + '#' + item.id).join(', '))
