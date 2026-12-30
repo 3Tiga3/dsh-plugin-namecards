@@ -88,27 +88,34 @@ function checkTheme(selector, property, token) {
   }
   assert.ok(value?.includes(token), selector + ' 的 ' + property + ' 未使用 ' + token + '：' + value)
 }
+for (const root of ['.dpc-root', '.dpc-editor']) {
+  checkTheme(root, '--dpc-host-bg', 'var(--dsw-alias-bg-layer-1,')
+  for (const fallback of ['--dsw-alias-bg-l1', '--dsw-alias-bg-base', '--dsw-alias-bg-primary']) {
+    checkTheme(root, '--dpc-host-bg', fallback)
+  }
+}
 for (const selector of [
   '.dpc-mcontainer', '.dpc-mchead', '.dpc-preview', '.dpc-drawer', '.dpc-seg',
   '.dpc-modal', '.dpc-modal-head', '.dpc-modal--folder', '.dpc-menuitem'
-]) checkTheme(selector, 'background', '--dsw-alias-bg-l1')
+]) checkTheme(selector, 'background', '--dpc-host-bg')
 for (const selector of [
   '.dpc-segbtn.is-on', '.dpc-btn.is-on', '.dpc-mrow--sub:hover', '.dpc-icon-cell:hover',
   '.dpc-menuitem:hover', '.dpc-caret:hover', '.dpc-btn:hover', '.dpc-more:hover', '.dpc-mrow:hover'
 ]) {
   checkTheme(selector, 'background', '--dsw-alias-interactive-bg-hover')
-  checkTheme(selector, 'background', '--dsw-alias-bg-l1')
+  checkTheme(selector, 'background', '--dpc-host-bg')
 }
 for (const selector of ['.dpc-btn--primary:hover', '.dpc-btn--danger', '.dpc-menuitem.is-danger']) {
   checkTheme(selector, 'color', '--dsw-alias-label-primary')
 }
 
 // 宿主只提供文字颜色时，中文说明框、备注框和下拉框不能再回退到深色底配继承文字。
+assert.match(css, /@container[^{]*style\(--dsw-alias-bg-layer-1\)/)
 for (const selector of ['.dpc-textarea', '.dpc-input', '.dpc-select']) {
   const matches = rules.filter(([, selectors]) => selectors.split(',').some(s => s.trim() === selector))
   assert.ok(matches.some(([, , body]) => /background:\s*Field;/.test(body) && /color:\s*FieldText;/.test(body)), selector)
   checkTheme(selector, 'color', '--dsw-alias-label-primary')
-  checkTheme(selector, 'background', '--dsw-alias-bg-base')
+  checkTheme(selector, 'background', '--dpc-host-bg')
 }
 
 console.log('client smoke ok: ' + registrations.map((item) => item.slot + '#' + item.id).join(', '))
